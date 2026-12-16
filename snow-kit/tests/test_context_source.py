@@ -93,6 +93,46 @@ Decline rate is returns divided by completed orders.
     return repo
 
 
+def test_specific_title_prefix_discounts_competing_topics(context_repo: Path) -> None:
+    folder = context_repo / "business-context"
+    (folder / "target.md").write_text("# Orchard – Harvest Summary\n", encoding="utf-8")
+    (folder / "other.md").write_text(
+        "# Marine Supply Summary\n" + "weekly summary " * 20, encoding="utf-8",
+    )
+    (folder / "near.md").write_text("# Coastal Harvest Summary\n", encoding="utf-8")
+    (folder / "local.md").write_text("# Orchard Sales Summary\n", encoding="utf-8")
+    (folder / "tail.md").write_text("# Weekly Records\nsummary\n", encoding="utf-8")
+    _commit(context_repo, "index topics")
+    source = GitHeadContextSource(context_repo, ("business-context/**/*.md",))
+
+    def scores(query: str) -> dict[str, int]:
+        return {row["title"]: row["score"] for row in source.search(query, limit=10)["results"]}
+
+    control = scores("weekly orchard harvest summary")
+    specific = scores("ORCHARD harvest summary weekly")
+    assert control["Marine Supply Summary"] == 50
+    assert specific == {**control, "Marine Supply Summary": 25}
+    assert next(iter(specific)) == "Orchard – Harvest Summary"
+    assert scores("orchard harvest summary summary")["Marine Supply Summary"] == 30
+    assert scores("orchard harvest summaries weekly")["Marine Supply Summary"] == 20
+
+
+def test_unindexed_title_cannot_change_scores(context_repo: Path) -> None:
+    (context_repo / "business-context" / "other.md").write_text(
+        "# Marine Supply Summary\nweekly\n", encoding="utf-8",
+    )
+    (context_repo / "sandbox" / "anchor.md").write_text(
+        "# Orchard Harvest Summary\n", encoding="utf-8",
+    )
+    _commit(context_repo, "keep anchor outside scope")
+    (context_repo / "business-context" / "untracked.md").write_text(
+        "# Orchard Harvest Summary\n", encoding="utf-8",
+    )
+    source = GitHeadContextSource(context_repo, ("business-context/**/*.md",))
+    results = source.search("orchard harvest summary weekly")["results"]
+    assert [(r["title"], r["score"]) for r in results] == [("Marine Supply Summary", 12)]
+
+
 def test_search_reads_only_allowed_committed_blobs(context_repo: Path) -> None:
     source = GitHeadContextSource(
         context_repo,
