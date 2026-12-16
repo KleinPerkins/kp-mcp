@@ -173,12 +173,7 @@ class GitHeadContextSource:
             if self._has_governance_markers(revision)
             else "operator-approved"
         )
-        ranked: list[tuple[int, str, _Document]] = []
-        for document in documents:
-            score = _score(document, tokens)
-            if score > 0:
-                ranked.append((-score, document.path.casefold(), document))
-        ranked.sort(key=lambda item: (item[0], item[1]))
+        ranked = _rank_documents(documents, tokens)
         selected = ranked[:limit]
         results = [
             {
@@ -756,6 +751,32 @@ def _query_tokens(query: str) -> tuple[str, ...]:
             op="context.search",
         )
     return tokens
+
+
+def _rank_documents(
+    documents: list[_Document], tokens: tuple[str, ...],
+) -> list[tuple[int, str, _Document]]:
+    # Only a qualified query anchored by an indexed title can disambiguate
+    # topics. Repeated vocabulary in a sibling topic can swamp the title weight.
+    titles: dict[str, tuple[str, ...]] = {}
+    if len(tokens) >= 4:
+        titles = {
+            doc.path: tuple(word.casefold() for word in _TOKEN_RE.findall(doc.title))
+            for doc in documents
+        }
+    anchored = any(words[:3] == tokens[:3] for words in titles.values())
+    ranked: list[tuple[int, str, _Document]] = []
+    for document in documents:
+        score = _score(document, tokens)
+        if anchored:
+            words = titles[document.path]
+            # Keep full weight when any other query term names this topic.
+            if set(words).intersection(tokens) == {tokens[2]}:
+                score //= 2
+        if score > 0:
+            ranked.append((-score, document.path.casefold(), document))
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    return ranked
 
 
 def _score(document: _Document, tokens: tuple[str, ...]) -> int:
