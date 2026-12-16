@@ -115,6 +115,11 @@ def test_specific_title_prefix_discounts_competing_topics(context_repo: Path) ->
     assert next(iter(specific)) == "Orchard – Harvest Summary"
     assert scores("orchard harvest summary summary")["Marine Supply Summary"] == 30
     assert scores("orchard harvest summaries weekly")["Marine Supply Summary"] == 20
+    # A later title qualifier explicitly requests the second topic.
+    assert scores("orchard harvest summary marine") == scores("marine orchard harvest summary")
+    assert scores("orchard harvest summary weekly supply") == scores(
+        "supply orchard harvest summary weekly"
+    )
 
 
 def test_unindexed_title_cannot_change_scores(context_repo: Path) -> None:

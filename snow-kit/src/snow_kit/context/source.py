@@ -770,7 +770,8 @@ def _rank_documents(
         score = _score(document, tokens)
         if anchored:
             words = titles[document.path]
-            if tokens[2] in words and tokens[0] not in words and tokens[1] not in words:
+            # Keep full weight when any other query term names this topic.
+            if set(words).intersection(tokens) == {tokens[2]}:
                 score //= 2
         if score > 0:
             ranked.append((-score, document.path.casefold(), document))
